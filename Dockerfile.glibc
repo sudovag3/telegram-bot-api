@@ -1,0 +1,32 @@
+# Test variant: runs a PREBUILT glibc binary on a Debian base.
+# Use this if build/telegram-bot-api is a glibc ELF (interpreter
+# /lib64/ld-linux-x86-64.so.2) instead of an Alpine/musl binary.
+#
+# Build & run (linux/amd64):
+#   docker buildx build --platform linux/amd64 -f Dockerfile.glibc -t tba-glibc --load .
+#   docker run --rm -e TELEGRAM_API_ID=... -e TELEGRAM_API_HASH=... -p 8081:8081 tba-glibc
+# Base must ship glibc >= 2.38 (the prebuilt binary needs GLIBC_2.38).
+# debian:bookworm has only 2.36; ubuntu:24.04 has 2.39.
+FROM ubuntu:24.04
+
+ENV TELEGRAM_WORK_DIR="/var/lib/telegram-bot-api" \
+    TELEGRAM_TEMP_DIR="/tmp/telegram-bot-api"
+
+# Runtime deps for a glibc telegram-bot-api binary: OpenSSL, zlib, libstdc++,
+# and CA certificates for outbound TLS to Telegram.
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends \
+      libssl3 zlib1g libstdc++6 ca-certificates \
+ && rm -rf /var/lib/apt/lists/*
+
+# Prebuilt glibc binary (provided in ./build, linux/amd64).
+COPY build/telegram-bot-api /usr/local/bin/telegram-bot-api
+COPY docker-entrypoint.sh /docker-entrypoint.sh
+RUN groupadd -g 101 -r telegram-bot-api \
+ && useradd -u 101 -r -g telegram-bot-api -s /usr/sbin/nologin -d ${TELEGRAM_WORK_DIR} -M telegram-bot-api \
+ && chmod +x /usr/local/bin/telegram-bot-api /docker-entrypoint.sh \
+ && mkdir -p ${TELEGRAM_WORK_DIR} ${TELEGRAM_TEMP_DIR} \
+ && chown telegram-bot-api:telegram-bot-api ${TELEGRAM_WORK_DIR} ${TELEGRAM_TEMP_DIR}
+
+EXPOSE 8081/tcp 8082/tcp
+ENTRYPOINT ["/docker-entrypoint.sh"]

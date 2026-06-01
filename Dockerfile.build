@@ -1,0 +1,23 @@
+# Builder image: compiles the telegram-bot-api binary and exports it to ./bin
+# Usage (see build-binary.sh):
+#   docker buildx build --platform linux/amd64 --target export \
+#     --output type=local,dest=bin -f Dockerfile.build .
+ARG ALPINE_VERSION=3.21
+FROM alpine:${ALPINE_VERSION} AS build
+
+ENV CXXFLAGS=""
+WORKDIR /usr/src/telegram-bot-api
+
+RUN apk add --no-cache --update alpine-sdk linux-headers git zlib-dev openssl-dev gperf cmake
+RUN git clone --recursive --depth 1 https://github.com/tdlib/telegram-bot-api.git /usr/src/telegram-bot-api
+ARG nproc=1
+RUN mkdir -p build \
+ && cd build \
+ && cmake -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX:PATH=.. .. \
+ && cmake --build . --target install -j ${nproc} \
+ && strip /usr/src/telegram-bot-api/bin/telegram-bot-api
+
+# Export-only stage: the resulting filesystem contains just the binary,
+# so `--output type=local,dest=bin` writes bin/telegram-bot-api on the host.
+FROM scratch AS export
+COPY --from=build /usr/src/telegram-bot-api/bin/telegram-bot-api /telegram-bot-api
