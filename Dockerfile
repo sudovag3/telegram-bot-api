@@ -5,7 +5,7 @@ ENV CXXFLAGS=""
 WORKDIR /usr/src/telegram-bot-api
 
 RUN apk add --no-cache --update alpine-sdk linux-headers git zlib-dev openssl-dev gperf cmake
-COPY telegram-bot-api /usr/src/telegram-bot-api
+RUN git clone --recursive --depth 1 https://github.com/tdlib/telegram-bot-api.git /usr/src/telegram-bot-api
 ARG nproc=1
 RUN mkdir -p build \
  && cd build \
